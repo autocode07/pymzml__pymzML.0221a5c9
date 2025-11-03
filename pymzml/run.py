@@ -71,52 +71,61 @@ class Reader(object):
         However, the old syntax as kwargs is still compatible ( e.g. 'MS1_Precision=5e-6').
     """
 
-    def __init__(
-        self,
-        path_or_file,
-        MS_precisions=None,
-        obo_version=None,
-        build_index_from_scratch=False,
-        skip_chromatogram=True,
-        **kwargs
-    ):
+    def __init__(self, path_or_file, MS_precisions=None, obo_version=None,
+        build_index_from_scratch=False, skip_chromatogram=True, **kwargs):
         """Initialize and set required attributes."""
+    
+        # Initialize info dictionary to store file metadata
+        self.info = {}
+    
+        # Store configuration flags
         self.build_index_from_scratch = build_index_from_scratch
         self.skip_chromatogram = skip_chromatogram
+    
+        # Set obo version
+        self.info["obo_version"] = obo_version
+    
+        # Handle MS precisions with backward compatibility
         if MS_precisions is None:
-            MS_precisions = {}
-            if "MS1_Precision" in kwargs.keys():
-                MS_precisions[1] = kwargs["MS1_Precision"]
-            if "MSn_Precision" in kwargs.keys():
-                MS_precisions[2] = kwargs["MSn_Precision"]
-                MS_precisions[3] = kwargs["MSn_Precision"]
-
-        # Parameters
-        self.ms_precisions = {
-            0: 0.001,  # arbitrary prec for UV spectra
-            1: 5e-6,
-            2: 20e-6,
-        }
-        self.ms_precisions.update(MS_precisions)
-
-        # File info
-        self.info = ddict()
-        if isinstance(path_or_file, str):
-            self.info["file_name"] = path_or_file
-            self.info["encoding"] = self._determine_file_encoding(path_or_file)
+            self.ms_precisions = {}
         else:
+            self.ms_precisions = MS_precisions.copy()
+    
+        # Handle backward compatibility for MS precision kwargs
+        for key, value in kwargs.items():
+            if key == "MS1_Precision":
+                self.ms_precisions[1] = value
+            elif key == "MS2_Precision" or key == "MSn_Precision":
+                self.ms_precisions[2] = value
+    
+        # Set default precisions if not provided
+        if 1 not in self.ms_precisions:
+            self.ms_precisions[1] = 5e-6
+        if 2 not in self.ms_precisions:
+            self.ms_precisions[2] = 20e-6
+    
+        # Determine file encoding
+        if hasattr(path_or_file, 'read'):
+            # It's a file-like object
             self.info["encoding"] = self._guess_encoding(path_or_file)
-
-        self.info["file_object"] = self._open_file(path_or_file)
-        self.info["offset_dict"] = self.info["file_object"].offset_dict
-        if obo_version:
-            self.info["obo_version"] = self._obo_version_validator(obo_version)
+            # Reset file position if possible
+            if hasattr(path_or_file, 'seek'):
+                try:
+                    path_or_file.seek(0)
+                except:
+                    pass
         else:
-            # obo version not specified -> try to identify from mzML by self._init_iter
-            self.info["obo_version"] = None
-
+            # It's a file path
+            self.info["encoding"] = self._determine_file_encoding(path_or_file)
+    
+        # Open the file
+        self.info["file_object"] = self._open_file(path_or_file)
+    
+        # Initialize OBO translator
+        self.obo_translator = self._init_obo_translator()
+    
+        # Initialize iterator
         self.iter = self._init_iter()
-        self.OT = self._init_obo_translator()
 
     def __next__(self):
         """
