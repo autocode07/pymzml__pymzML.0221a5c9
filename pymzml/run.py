@@ -395,7 +395,8 @@ class Reader(object):
         Returns:
             spectrum count (int): Number of spectra in file.
         """
-        return self.info["spectrum_count"]
+        """TODO: Implement this function"""
+        pass
 
     def get_chromatogram_count(self):
         """

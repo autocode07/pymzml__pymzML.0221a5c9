@@ -18,16 +18,42 @@ def main(mzml_file):
         ./plot_chromatogram.py <path_to_mzml_file>
 
     """
+    # Read the mzML file
     run = pymzml.run.Reader(mzml_file)
-    mzml_basename = os.path.basename(mzml_file)
+    
+    # Create a plot factory
     pf = Factory()
-    pf.new_plot()
-    pf.add(run["TIC"].peaks(), color=(0, 0, 0), style="lines", title=mzml_basename)
-    pf.save(
-        "chromatogram_{0}.html".format(mzml_basename),
-        layout={"xaxis": {"title": "Retention time"}, "yaxis": {"title": "TIC"}},
+    
+    # Add chromatogram data to the plot
+    pf.newPlot(
+        plotType='chromatogram',
+        title='Chromatogram for {0}'.format(os.path.basename(mzml_file))
     )
-    return
+    
+    # Extract data for chromatogram
+    for spectrum in run:
+        if spectrum.ms_level == 1:  # Only use MS1 spectra for chromatogram
+            rt = spectrum.scan_time_in_minutes()
+            if rt is not None:
+                total_intensity = sum(spectrum.i)
+                pf.add(
+                    mz=None,
+                    i=total_intensity,
+                    spec=spectrum,
+                    rt=rt
+                )
+    
+    # Generate output filename
+    base_name = os.path.splitext(os.path.basename(mzml_file))[0]
+    output_file = 'chromatogram_{0}.html'.format(base_name)
+    
+    # Save the plot
+    pf.save(
+        filename=output_file,
+        mzRange=[0, 2000]  # Default m/z range
+    )
+    
+    print("Chromatogram saved as: {0}".format(output_file))
 
 
 if __name__ == "__main__":
